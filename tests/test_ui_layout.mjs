@@ -151,3 +151,11 @@ console.log('Proxied Float64Array resize and JSON restore cases passed');
   assert.deepEqual(helpPopupPosition({left:150,right:170,top:440,bottom:460},300,120,320,500),{left:10,top:312});
   console.log('Anchored help viewport placement cases passed');
 }
+
+// Banner help is opt-in. Do not claim ordinary notes or change node branding.
+{
+  const kinds=new Set(['RDHPrompt','RDHResolutionCalculator','RDHPerformanceMonitor']);
+  const graph={_nodes:[{id:9,type:'MarkdownNote',title:'RED DEVIL HOUSE',properties:{rdhBrandBanner:true}},{id:10,type:'MarkdownNote',title:'RED DEVIL HOUSE'},{id:11,type:'OtherNode',properties:{rdhBrandBanner:true}},{id:12,type:'MarkdownNote',properties:{rdhBrandBanner:'true'}}]};
+  assert.equal(resolveRDHHeaderKind(graph,'9',kinds),'RDHBrandBanner');
+  for(const id of ['10','11','12'])assert.equal(resolveRDHHeaderKind(graph,id,kinds),null);
+}

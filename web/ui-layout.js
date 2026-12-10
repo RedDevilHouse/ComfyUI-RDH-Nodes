@@ -291,7 +291,7 @@ export function showAnchoredHelp(dialog,anchor,closeButton){
 // Canvas header: draw and hit-test the same help geometry in both expanded
 // and collapsed states. Native title_buttons are not rendered/clickable when
 // collapsed in ComfyUI frontend 1.59.15.
-export function installCanvasMark(node,logoURL,palette,app,openHelp=()=>{}) {
+export function installCanvasMark(node,logoURL,palette,app,openHelp=()=>{},showMark=true) {
   if(!node.drawTitleText||typeof Image!=='function')return;
   const logo=new Image();
   logo.addEventListener('load',()=>node.setDirtyCanvas?.(true,true),{once:true});
@@ -320,15 +320,15 @@ export function installCanvasMark(node,logoURL,palette,app,openHelp=()=>{}) {
       let reserved=0;
       if(!isCollapsed)for(const button of this.title_buttons??[])if(button.visible)reserved+=button.getWidth(ctx)+2;
       const icon=Math.min(20,titleHeight*.7),y=-titleHeight/2;
-      const iconX=titleHeight, start=iconX+icon+4;
+      const iconX=titleHeight, start=showMark?iconX+icon+4:iconX;
       const helpSize=Math.min(20,titleHeight*.78),rightInset=isCollapsed?titleHeight*.65:8;
       const helpX=w-reserved-rightInset-helpSize;
       const hasHelp=helpX>=start+4;
       const end=hasHelp?helpX-5:w-reserved-rightInset;
-      if(logo.complete&&logo.naturalWidth){
+      if(showMark&&logo.complete&&logo.naturalWidth){
         const ratio=logo.naturalWidth/(logo.naturalHeight||logo.naturalWidth),iw=ratio>=1?icon:icon*ratio,ih=ratio>=1?icon/ratio:icon;
         ctx.drawImage(logo,iconX+(icon-iw)/2,y-ih/2,iw,ih);
-      }else{
+      }else if(showMark){
         ctx.fillStyle='#E52626';ctx.beginPath();ctx.arc(iconX+icon/2,y,icon*.32,0,Math.PI*2);ctx.fill();
       }
       ctx.font=font;ctx.textAlign='left';ctx.textBaseline='middle';
@@ -357,10 +357,16 @@ export function installCanvasMark(node,logoURL,palette,app,openHelp=()=>{}) {
   };
 }
 
-// Resolve branding by the actual graph node, never by its editable title.
+// Only explicitly marked MarkdownNote banners get project help; ordinary notes are unchanged.
+export function rdhHelpKind(node,kinds){
+  const kind=node?.comfyClass??node?.type;
+  if(kinds.has(kind))return kind;
+  return kind==='MarkdownNote'&&node?.properties?.rdhBrandBanner===true?'RDHBrandBanner':null;
+}
+
+// Resolve help by the actual graph node, never by its editable title.
 export function resolveRDHHeaderKind(graph,id,kinds){
   if(id==null)return null;
   const node=graph?.getNodeById?.(id)??graph?._nodes?.find(n=>String(n.id)===String(id));
-  const kind=node?.comfyClass??node?.type;
-  return kinds.has(kind)?kind:null;
+  return rdhHelpKind(node,kinds);
 }
