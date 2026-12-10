@@ -212,6 +212,82 @@ export function stageLabelPlacement(x, width, right, length, short) {
   return {x:Math.max(half,Math.min(width-right-half,x)),anchor:'middle',angle:0};
 }
 
+// Position in viewport CSS pixels, independent of graph zoom.
+export function helpPopupPosition(anchor,width,height,vw,vh,gap=8,margin=12){
+  const mx=Math.min(margin,Math.max(0,(vw-width)/2));
+  const my=Math.min(margin,Math.max(0,(vh-height)/2));
+  const clamp=(v,min,max)=>Math.max(min,Math.min(v,max));
+  const right=anchor.right+gap,left=anchor.left-gap-width;
+  let x,y=anchor.top;
+  if(right+width<=vw-mx)x=right;
+  else if(left>=mx)x=left;
+  else if(anchor.bottom+gap+height<=vh-my){x=anchor.left;y=anchor.bottom+gap;}
+  else if(anchor.top-gap-height>=my){x=anchor.left;y=anchor.top-gap-height;}
+  else x=vw-anchor.right>=anchor.left?right:left;
+  return {left:clamp(x,mx,vw-mx-width),top:clamp(y,my,vh-my-height)};
+}
+
+let activeHelp=null;
+// One non-modal help window for DOM and legacy canvas headers.
+export function showAnchoredHelp(dialog,anchor,closeButton){
+  if(activeHelp?.key===anchor.key){activeHelp.close(true);return;}
+  activeHelp?.close();
+  const events=new AbortController();let frame=0,lastPosition='';
+  const trigger=anchor.element;
+  const state={key:anchor.key,close(restoreFocus=false){
+    if(activeHelp!==state)return;
+    activeHelp=null;events.abort();cancelAnimationFrame(frame);
+    trigger?.setAttribute('aria-expanded','false');
+    // Avoid native dialog focus restoration stealing an outside click.
+    dialog.remove();
+    if(restoreFocus&&trigger?.isConnected)trigger.focus({preventScroll:true});
+  }};
+  activeHelp=state;
+  Object.assign(dialog.style,{position:'fixed',inset:'auto',left:'0',top:'0',margin:'0',
+    boxSizing:'border-box',width:'440px',maxWidth:'calc(100vw - 24px)',
+    maxHeight:'min(80vh, calc(100vh - 24px))',overflowY:'auto',zIndex:'10000',visibility:'hidden'});
+  trigger?.setAttribute('aria-expanded','true');
+  document.body.appendChild(dialog);
+  // Use native non-modal dialog semantics; no backdrop or inert canvas.
+  if(typeof dialog.show==='function')dialog.show();else dialog.setAttribute('open','');
+  function place(){
+    if(activeHelp!==state)return;
+    const rect=anchor.getRect(),vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight;
+    if(!rect||trigger?.isConnected===false||anchor.canvas?.isConnected===false||
+      rect.right<=0||rect.left>=vw||rect.bottom<=0||rect.top>=vh||rect.right<=rect.left||rect.bottom<=rect.top){state.close();return;}
+    const signature=[rect.left,rect.top,rect.right,rect.bottom,vw,vh].join(',');
+    if(signature!==lastPosition){
+      lastPosition=signature;
+      dialog.style.maxWidth=Math.max(0,vw-24)+'px';
+      dialog.style.maxHeight=Math.max(0,Math.min(vh*.8,vh-24))+'px';
+      const size=dialog.getBoundingClientRect();
+      const pos=helpPopupPosition(rect,size.width,size.height,vw,vh);
+      dialog.style.left=pos.left+'px';dialog.style.top=pos.top+'px';
+      dialog.style.visibility='visible';
+    }
+    frame=requestAnimationFrame(place);
+  }
+  const options={capture:true,signal:events.signal};
+  document.addEventListener('pointerdown',event=>{
+    if(dialog.contains(event.target)||trigger?.contains(event.target))return;
+    const r=anchor.getRect();
+    if(anchor.canvas&&event.target===anchor.canvas&&r&&event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom)return;
+    state.close();
+  },options);
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();state.close(true);}
+  },options);
+  // Legacy canvas uses the actual click geometry; dismiss on zoom/pan gestures
+  // rather than leaving help attached to a stale screen coordinate.
+  document.addEventListener('wheel',event=>{if(anchor.canvas&&!dialog.contains(event.target))state.close();},options);
+  window.addEventListener('resize',()=>{if(anchor.canvas)state.close();},options);
+  dialog.addEventListener('close',()=>state.close(true),{signal:events.signal});
+  dialog.addEventListener('cancel',event=>{event.preventDefault();state.close(true);},{signal:events.signal});
+  for(const name of ['pointerdown','mousedown','wheel','keydown'])dialog.addEventListener(name,event=>event.stopPropagation(),{signal:events.signal});
+  closeButton.addEventListener('click',()=>state.close(true),{signal:events.signal});
+  place();
+}
+
 // Canvas header: draw and hit-test the same help geometry in both expanded
 // and collapsed states. Native title_buttons are not rendered/clickable when
 // collapsed in ComfyUI frontend 1.59.15.
@@ -225,7 +301,11 @@ export function installCanvasMark(node,logoURL,palette,app,openHelp=()=>{}) {
   node.onMouseDown=function(event,pos,...args){
     if(hit&&hit.collapsed===collapsed(this)&&(event.button==null||event.button===0)
       &&pos&&pos[0]>=hit.x&&pos[0]<=hit.x+hit.w&&pos[1]>=hit.y&&pos[1]<=hit.y+hit.h){
-      openHelp();
+      // Anchor the help to the drawn icon, using the actual pointer and zoom.
+      const zoom=Number.isFinite(hit.scale)&&hit.scale>0?hit.scale:1;
+      const left=event.clientX-(pos[0]-hit.x)*zoom,top=event.clientY-(pos[1]-hit.y)*zoom;
+      const rect=Number.isFinite(left)&&Number.isFinite(top)?{left,top,right:left+hit.w*zoom,bottom:top+hit.h*zoom}:null;
+      openHelp(event,rect);
       return true;
     }
     return previousMouseDown?.call(this,event,pos,...args);
@@ -271,7 +351,7 @@ export function installCanvasMark(node,logoURL,palette,app,openHelp=()=>{}) {
         ctx.font='600 '+Math.round(helpSize*.7)+'px system-ui';
         ctx.fillStyle='#E52626';ctx.textAlign='center';ctx.textBaseline='middle';
         ctx.fillText('?',helpX+helpSize/2,y);
-        hit={x:helpX,y:y-helpSize/2,w:helpSize,h:helpSize,collapsed:isCollapsed};
+        hit={x:helpX,y:y-helpSize/2,w:helpSize,h:helpSize,collapsed:isCollapsed,scale};
       }
     }finally{ctx.restore();}
   };
