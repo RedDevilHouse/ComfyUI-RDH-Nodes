@@ -57,7 +57,7 @@ class TestImageReference(unittest.TestCase):
         result = self.node.calculate(*self.args, image=ShapeOnlyImage((1,1448,1014,3)))
         self.assertEqual(result['result'][:2], (832,1184))
         self.assertEqual(result['result'][2].shape, (1,1184,832,3))
-        self.assertEqual(self.resize.call_args.args[1:],[829,1184,'lanczos','disabled'])
+        self.assertEqual(self.resize.call_args.args[1:],(829,1184,'lanczos','disabled'))
         self.assertEqual(self.pad.call_args.args[1],(1,2,0,0))
         self.assertEqual(self.pad.call_args.kwargs,{'mode':'replicate'})
         self.assertEqual(result['ui']['rdh_reference_size'], [{
