@@ -44,7 +44,7 @@ Choose a **Pixel Budget**, set the proportions and select the pixel multiple. Th
 - Open or drop a local reference image to read its aspect ratio, then adjust the proportions if needed.
 - Connect an `IMAGE` output to follow its proportions automatically. Disconnect it to keep the displayed ratio and edit it manually.
 - Connect the `width` and `height` outputs to compatible size inputs in your workflow.
-- Connect the new `image` output to pass a resized IMAGE batch using native Lanczos interpolation without cropping. It requires a connected IMAGE input; calculator-only workflows keep their existing integer outputs.
+- Connect the new `image` output to pass a resized IMAGE batch using native Lanczos interpolation with proportional scaling and minimal centered edge padding, without cropping or stretching. It requires a connected IMAGE input; calculator-only workflows keep their existing integer outputs.
 
 [Parameters, presets and rounding →](docs/resolution-calculator.md)
 

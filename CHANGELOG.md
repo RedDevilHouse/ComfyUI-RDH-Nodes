@@ -2,7 +2,7 @@
 
 ## 0.7.0 (unreleased)
 
-- RDH Resolution Calculator: append an IMAGE output, resize connected IMAGE batches to the existing calculated width and height with native Lanczos and no cropping, and return the original tensor if dimensions match.
+- RDH Resolution Calculator: append an IMAGE output, resize connected IMAGE batches proportionally with native Lanczos and minimal centered replicated-edge padding, without cropping or stretching, and return the original tensor if dimensions match.
 - Preserve the original integer output slots, controls, node ID and calculator-only behavior; the new IMAGE output is empty without a connected IMAGE input.
 
 ## 0.6.1

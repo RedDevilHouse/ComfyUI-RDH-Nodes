@@ -4,7 +4,7 @@ import types
 import unittest
 from unittest.mock import Mock, patch
 
-from nodes import RDHResolutionCalculator, calculate_resolution
+from nodes import RDHResolutionCalculator, calculate_resolution, calculate_image_geometry
 
 
 class ShapeOnlyImage:
@@ -32,7 +32,17 @@ class TestImageReference(unittest.TestCase):
         utils = types.ModuleType('comfy.utils')
         comfy.utils = utils
         utils.common_upscale = self.resize
-        modules = patch.dict(sys.modules, {'comfy': comfy, 'comfy.utils': utils})
+        self.pad = Mock(side_effect=lambda samples,padding,mode: ShapeOnlyImage((
+            samples.shape[0],samples.shape[1],samples.shape[2]+padding[2]+padding[3],
+            samples.shape[3]+padding[0]+padding[1])))
+        torch = types.ModuleType('torch')
+        nn = types.ModuleType('torch.nn')
+        functional = types.ModuleType('torch.nn.functional')
+        torch.nn = nn
+        nn.functional = functional
+        functional.pad = self.pad
+        modules = patch.dict(sys.modules, {'comfy': comfy, 'comfy.utils': utils,
+            'torch': torch, 'torch.nn': nn, 'torch.nn.functional': functional})
         modules.start()
         self.addCleanup(modules.stop)
 
@@ -47,6 +57,9 @@ class TestImageReference(unittest.TestCase):
         result = self.node.calculate(*self.args, image=ShapeOnlyImage((1,1448,1014,3)))
         self.assertEqual(result['result'][:2], (832,1184))
         self.assertEqual(result['result'][2].shape, (1,1184,832,3))
+        self.assertEqual(self.resize.call_args.args[1:],[829,1184,'lanczos','disabled'])
+        self.assertEqual(self.pad.call_args.args[1],(1,2,0,0))
+        self.assertEqual(self.pad.call_args.kwargs,{'mode':'replicate'})
         self.assertEqual(result['ui']['rdh_reference_size'], [{
             'width':1014,'height':1448,'output_width':832,'output_height':1184,
             'pixel_budget':985088,'multiple':16,
@@ -63,7 +76,7 @@ class TestImageReference(unittest.TestCase):
         for budget in (985088,1048576,2073600):
             for multiple in ('8','16','32','64'):
                 w,h,out = self.node.calculate(budget,'1:1',1,1,multiple,image)['result']
-                self.assertEqual((w,h),calculate_resolution(budget,'Custom',16,9,multiple))
+                self.assertEqual((w,h),calculate_image_geometry(budget,3840,2160,multiple)[:2])
                 self.assertEqual(out.shape,(1,h,w,3))
         self.assertEqual(image.shape,(1,2160,3840,3))
 
@@ -109,6 +122,19 @@ class TestImageReference(unittest.TestCase):
         self.assertEqual(self.node.calculate(500000,'3:2',1,1,'32'),(864,576,None))
         self.resize.assert_not_called()
 
+    def test_padding_bounded_for_extreme_aspects(self):
+        for width,height in [(1000,700),(700,1000),(6000,100),(100,6000),(1920,1080)]:
+            for multiple in ('8','16','32','64'):
+                w,h,cw,ch,pad = calculate_image_geometry(500000,width,height,multiple)
+                self.assertEqual(w % int(multiple),0)
+                self.assertEqual(h % int(multiple),0)
+                self.assertLess(w-cw,int(multiple))
+                self.assertLess(h-ch,int(multiple))
+                self.assertEqual((pad[0]+pad[1],pad[2]+pad[3]),(w-cw,h-ch))
+                self.assertLessEqual(abs(pad[0]-pad[1]),1)
+                self.assertLessEqual(abs(pad[2]-pad[3]),1)
+                self.assertLessEqual(abs(cw*height-ch*width),max(width,height)/2+1)
+
     def test_grayscale_native_squeeze(self):
         self.resize.side_effect = lambda samples,w,h,*args: ShapeOnlyImage((samples.shape[0],h,w))
         image = ShapeOnlyImage((2,1024,1536,1))
@@ -139,6 +165,15 @@ class TestNativeResize(unittest.TestCase):
         self.assertTrue(torch.all(out[0] == 0))
         self.assertTrue(torch.all(out[1] == 1))
         self.assertEqual(tuple(image.shape),(2,1024,1536,3))
+        # Padded case: the constant batch values must extend all the way to the new edges.
+        other = torch.zeros((2,700,1000,3),dtype=torch.float32)
+        other[1].fill_(1)
+        w,h,cw,ch,padding = calculate_image_geometry(500000,1000,700,'32')
+        out = RDHResolutionCalculator().calculate(500000,'1:1',1,1,'32',other)['result'][2]
+        self.assertEqual(tuple(out.shape),(2,h,w,3))
+        self.assertTrue(any(padding))
+        self.assertTrue(torch.all(out[0] == 0))
+        self.assertTrue(torch.all(out[1] == 1))
 
 
 if __name__ == '__main__': unittest.main()

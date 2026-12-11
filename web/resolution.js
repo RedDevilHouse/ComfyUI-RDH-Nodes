@@ -21,3 +21,23 @@ export function referenceRatio(width, height) {
   if(Math.max(rw,rh)>1000000) throw Error('Reference ratio exceeds supported range');
   return {aspect_ratio:'Custom',ratio_width:rw,ratio_height:rh};
 }
+
+
+// Same fit and minimal alignment padding as the backend for connected IMAGE inputs.
+export function calculateImageGeometry(pixelBudget, width, height, multiple) {
+  const ratio = referenceRatio(width, height);
+  const target = calculateResolution(pixelBudget, ratio.aspect_ratio, ratio.ratio_width, ratio.ratio_height, multiple);
+  const m = Number(multiple);
+  let cw, ch;
+  if (target.w * height <= target.h * width) {
+    cw = target.w;
+    ch = Math.max(1, Math.floor((2 * height * cw + width) / (2 * width)));
+  } else {
+    ch = target.h;
+    cw = Math.max(1, Math.floor((2 * width * ch + height) / (2 * height)));
+  }
+  const w = Math.max(16, Math.ceil(cw / m) * m), h = Math.max(16, Math.ceil(ch / m) * m);
+  const dx = w - cw, dy = h - ch;
+  if (dx >= m || dy >= m) throw Error("Cannot align image within dimension limits without excessive padding.");
+  return {w,h,cw,ch,padding:[Math.floor(dx/2),Math.ceil(dx/2),Math.floor(dy/2),Math.ceil(dy/2)]};
+}
