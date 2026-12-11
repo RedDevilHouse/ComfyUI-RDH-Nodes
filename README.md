@@ -10,7 +10,7 @@ A growing collection of ComfyUI nodes I build for my own workflows and share her
 
 | Node | What it does |
 | --- | --- |
-| [RDH Resolution Calculator](#rdh-resolution-calculator) | Calculate image dimensions from a pixel budget and aspect ratio. |
+| [RDH Resolution Calculator](#rdh-resolution-calculator) | Calculate image dimensions from a pixel budget and aspect ratio, and optionally resize a connected image. |
 | [RDH Prompt](#rdh-prompt) | Pass a multiline text prompt to an encoder. |
 | [RDH Performance Monitor](#rdh-performance-monitor) | Track memory, swap activity and node execution times. |
 
@@ -44,6 +44,7 @@ Choose a **Pixel Budget**, set the proportions and select the pixel multiple. Th
 - Open or drop a local reference image to read its aspect ratio, then adjust the proportions if needed.
 - Connect an `IMAGE` output to follow its proportions automatically. Disconnect it to keep the displayed ratio and edit it manually.
 - Connect the `width` and `height` outputs to compatible size inputs in your workflow.
+- Connect the new `image` output to pass a resized IMAGE batch using native Lanczos interpolation with proportional scaling and minimal centered edge padding, without cropping or stretching. It requires a connected IMAGE input; calculator-only workflows keep their existing integer outputs.
 
 [Parameters, presets and rounding →](docs/resolution-calculator.md)
 
@@ -115,6 +116,8 @@ No additional packages or model downloads are required for a standard ComfyUI in
 ## Compatibility
 
 I've tested these nodes on my Mac (Apple Silicon / MPS), using ComfyUI 0.47.0 with frontend 1.59.15. CUDA memory metrics are implemented, but I haven't tested them on NVIDIA hardware yet. Swap I/O uses macOS or Linux system counters when available. Other ComfyUI and frontend versions have not been verified.
+
+RDH branding is rendered from the bundled logo asset, not an emoji in node names. Existing default titles from 0.6.x are migrated on load; custom titles and node IDs are retained. The category is now `Red Devil House`. UI surfaces that do not support the extension's decoration show plain text rather than a substitute red dot. The new branding coverage requires a live frontend verification.
 
 [↑ Back to overview](#overview)
 

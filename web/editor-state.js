@@ -1,4 +1,4 @@
-export const VERSION = '0.6.1';
+export const VERSION = '0.7.0';
 // Preset changes take priority when restoring a saved graph or when both controls
 // change in one transaction. A later manual edit of either component selects Custom.
 export function ratioEdits(current, previous = null) {

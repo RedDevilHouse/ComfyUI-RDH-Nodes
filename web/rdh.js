@@ -1,7 +1,8 @@
 import { app } from '../../scripts/app.js';
-import { calculateResolution, referenceRatio } from './resolution.js';
+import { calculateResolution, calculateImageGeometry, referenceRatio } from './resolution.js';
 import { bindReferenceDrop, imageLink, readReferenceSize, createImageSource, setRatioLock } from './reference-input.js';
 import { VERSION, ratioEdits } from './editor-state.js';
+import { RDH_NAMES, normalizeDefaultTitle, syncHostBranding } from './branding.js';
 import { addPerformanceMonitor } from './performance-monitor.js';
 import { installPanelLayout, installNodeSizing, installCanvasMark, createResolutionWorkspace, resolveRDHHeaderKind } from './ui-layout.js';
 
@@ -12,7 +13,7 @@ const brandedNodes = new WeakSet();
 const palette = {header:'#161719', body:'#1C1D1F', inset:'#111214', line:'#353639', text:'#E2E2E3', muted:'#A3A4A7'};
 const logoURL = new URL('./assets/rdh-mark.png', import.meta.url).href;
 const typeOf = n => n.comfyClass ?? n.type;
-const names = { RDHPrompt:'RDH Prompt', RDHResolutionCalculator:'RDH Resolution Calculator', RDHPerformanceMonitor:'RDH Performance Monitor' };
+const names = RDH_NAMES;
 const findWidget = (node,name) => node.widgets?.find(w => w.name === name);
 const linked = (node, keys) => node.inputs?.some(i => i.link != null && keys.includes(i.name));
 function el(tag, styles, parent) {
@@ -28,12 +29,9 @@ function smallHeader(root, label) {
 }
 function theme(node) {
   node.shape='box'; node.color=palette.header; node.bgcolor=palette.body;
-  // Preserve author titles; update both earlier default and marked default titles.
-  const base=names[typeOf(node)];
-  const old=String(node.title??'').replace(/^🔴\s*/u,'');
-  if(base && (!old || old===base || (old.startsWith(base+' · ') && /^v\d+\.\d+\.\d+$/.test(old.slice(base.length+3))))) {
-    node.title=`🔴 ${base} · v${VERSION}`;
-  }
+  // Migrate only old default titles; preserve author-defined titles.
+  const title=normalizeDefaultTitle(node.title,typeOf(node),VERSION);
+  if(node.title!==title)node.title=title;
   for(const w of node.widgets??[]){const input=w.inputEl??w.element;if(input?.tagName==='TEXTAREA'){input.style.color=palette.text;input.style.backgroundColor=palette.inset;}}
   node.setDirtyCanvas?.(true,true);
 }
@@ -112,8 +110,9 @@ function addResolution(node) {
         status.textContent=size?`${size.width} × ${size.height} → ${r.ratio_width}:${r.ratio_height}`:'IMAGE · 16:9 preview';
         const settings=snapshot(node,['pixel_budget','multiple']);
         if(settings&&!linked(node,['pixel_budget','multiple'])) {
-          const {w,h}=calculateResolution(settings.pixel_budget,r.aspect_ratio,r.ratio_width,r.ratio_height,settings.multiple);
-          showDimensions(w,h,Number(settings.pixel_budget));
+          const {w,h,padding}=calculateImageGeometry(settings.pixel_budget,size?.width??16,size?.height??9,settings.multiple);
+          const padX=padding[0]+padding[1],padY=padding[2]+padding[3];
+          showDimensions(w,h,Number(settings.pixel_budget),padX||padY?` · pad ${padX} × ${padY} px`:'');
         } else if(measured) showDimensions(measured.output_width,measured.output_height,measured.pixel_budget);
         else throw Error('Linked budget or multiple resolves at execution');
         return;
@@ -190,7 +189,7 @@ function attach(node, fresh=false) {
 const help = {
   RDHPerformanceMonitor: 'Add this node before Run; no connections are required. The server samples approximately every second, even while the window is hidden. System RAM and swap are system-wide. RSS is the server process footprint; GPU metrics are separate, not additive. Now is the current measurement; Run peak is the highest sampled value for the recorded run, not an allocator high-water mark. Select a memory row to switch the chart. Under System swap, choose Usage (GiB) or I/O (MiB/s). Swap In is solid blue; Swap Out is dashed amber. I/O rates are latest measured interval averages during execution and peak interval rates afterwards. On macOS and Linux, these measure logical page traffic, not physical disk throughput. Blank intervals and dashes mean unavailable measurements; in the I/O legend and report, zero is measured inactivity, and nonzero rates that would round to zero are shown as <0.01 MiB/s. Grey dashed memory lines indicate gaps. Scroll to zoom, drag to pan, double-click to reset. Expand Executed nodes for duration and share of total run time, sorted by duration; select an entry to highlight its server-observed interval. Intervals are not isolated kernel timings and shares may not sum to 100%. For MPS GPU graphs, amber indicates readings above the recommended GPU working-set size. Other bounded memory graphs use green below 80%, amber from 80% and red from 90% of their reference capacity. These colors do not measure OS memory pressure. Copy report includes sampler progress interval timings, swap totals and coverage (excluding unmeasured intervals and run edges), sample counts and collector timing, not total monitoring overhead. A warning appears at 5% or more missed sample slots, for stale or unavailable telemetry, or truncated history. A memory sample that starts just before a run finishes may include measurements taken immediately afterwards. Measurements describe the machine running the ComfyUI server and are returned to its browser interface. RDH does not send telemetry to external services.',
   RDHPrompt: 'Enter a text prompt. This node passes text unchanged to the connected encoder. Use a separate negative prompt if required by your workflow.',
-  RDHResolutionCalculator: 'Pixel Budget accepts integers from 4,096 to 16,777,216 inclusive and is a target, not a hard pixel or memory limit. Multiple accepts 8, 16, 32, or 64 only. Each dimension rounds independently to the nearest multiple; exact halfway values round up. Small budgets and large multiples can substantially change the final ratio or pixel count. The table shows preset dimensions for Pixel Budget 1,011,712 and Multiple 16. Open or drop a local reference anywhere on the dark workspace to set editable proportions; the image is not uploaded or saved. Resize the node to enlarge the drop target and proportional output preview. An optional IMAGE connection takes priority over ratio controls. Pixel Budget and Multiple still apply. The connected image is not resized by this node. A connected image sets Custom and locks the ratio controls. Load Image updates the preview before execution; other sources use a 16:9 preview until dimensions are available. Disconnect IMAGE to keep the displayed proportions, including the preview ratio if actual dimensions are not yet available. Connect width and height to compatible size inputs, such as Empty Latent Image. Higher resolutions and larger batches use more memory; keep batch size at 1 on constrained systems.',
+  RDHResolutionCalculator: 'Pixel Budget accepts integers from 4,096 to 16,777,216 inclusive and is a target, not a hard pixel or memory limit. Multiple accepts 8, 16, 32, or 64 only. Each dimension rounds independently to the nearest multiple; exact halfway values round up. Small budgets and large multiples can substantially change the final ratio or pixel count. The table shows preset dimensions for Pixel Budget 1,011,712 and Multiple 16. Open or drop a local reference anywhere on the dark workspace to set editable proportions; the image is not uploaded or saved. Resize the node to enlarge the drop target and proportional output preview. An optional IMAGE connection takes priority over ratio controls. Pixel Budget and Multiple still apply. The IMAGE output proportionally resizes the connected batch using native Lanczos and adds centered replicated edge pixels to align dimensions, without cropping or stretching. Each axis receives less than one alignment multiple of padding. The aligned canvas may differ from the legacy target; matching content and canvas dimensions are passed through. Without a connected IMAGE input, only width and height are usable; a local browser reference sets proportions only. A connected image sets Custom and locks the ratio controls. Load Image updates the preview before execution; other sources use a 16:9 preview until dimensions are available. Disconnect IMAGE to keep the displayed proportions, including the preview ratio if actual dimensions are not yet available. Connect width and height to compatible size inputs, such as Empty Latent Image. Higher resolutions and larger batches use more memory; keep batch size at 1 on constrained systems.',
 };
 const resolutionHelpRows = [
   ['1:1','1008 × 1008','1,016,064'],['2:3','816 × 1232','1,005,312'],['3:2','1232 × 816','1,005,312'],
@@ -246,36 +245,31 @@ function installHelpButton(header, kind, title) {
   if(pin)row.insertBefore(button,pin);else row.appendChild(button);
 }
 function installBranding() {
-  const selector='.litemenu-entry, .p-contextmenu .p-menuitem-text, .p-contextmenu-item-label';
-  const namesList=Object.values(names);
-  function isLabel(text){return text==='🔴 Red Devil House'||namesList.some(n=>text===`🔴 ${n} · v${VERSION}`);}
-  function decorate(entry) {
-    if(entry.querySelector('img[data-rdh-category-icon]')) return;
-    if(!isLabel(entry.textContent.trim().replace(/\s*[>›▸]\s*$/u,'')))return;
-    const walker=document.createTreeWalker(entry,NodeFilter.SHOW_TEXT);
-    let t;while((t=walker.nextNode())) {
-      if(!t.nodeValue.includes('🔴'))continue;
-      const before=t.nodeValue,img=document.createElement('img');
-      img.dataset.rdhCategoryIcon='1';img.src=logoURL;img.alt='';img.setAttribute('aria-hidden','true');
-      Object.assign(img.style,{width:'20px',height:'20px',objectFit:'contain',verticalAlign:'middle',marginRight:'5px',pointerEvents:'none',display:'inline-block'});
-      img.addEventListener('error',()=>{t.nodeValue=before;img.remove();},{once:true});
-      t.nodeValue=before.replace('🔴 ','').replace('🔴','');t.parentNode.insertBefore(img,t);break;
-    }
-  }
   const style=document.createElement('style');style.textContent=`
     [data-rdh-title-mark] { position:relative; }
-    [data-rdh-title-mark-custom] { padding-left:1.35em; box-sizing:border-box; }
-    [data-rdh-title-mark]::before { content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:1.2em;height:1.2em;background:#161719 url("${logoURL}") center/contain no-repeat;z-index:1;pointer-events:none; }
+    [data-rdh-title-mark], [data-rdh-host-mark] { position:relative; }
+    [data-rdh-title-mark]::before, [data-rdh-host-mark]::before { content:'';display:inline-block;width:1.2em;height:1.2em;margin-right:.32em;vertical-align:-.2em;background:url("${logoURL}") center/contain no-repeat;pointer-events:none; }
     [data-rdh-node-scope] textarea, [data-rdh-node-scope] .comfy-multiline-input { color:#E2E2E3 !important; background-color:#111214 !important; caret-color:#E2E2E3; }
     button[data-rdh-help] { appearance:none;display:inline-flex;align-items:center;justify-content:center;flex:0 0 18px;width:18px;height:18px;margin:0 5px 0 auto;padding:0;border:1px solid #E52626;border-radius:50%;background:transparent;color:#E52626;font:600 12px system-ui;cursor:help; }
   `;document.head.appendChild(style);
-  function scan(root){if(root.nodeType!==1)return;if(root.matches(selector))decorate(root);root.querySelectorAll(selector).forEach(decorate);}
-  const observer=new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)scan(n);});
-  observer.observe(document.body,{childList:true,subtree:true});scan(document.body);
+  let lastSelected=null,lastSelectedTitle=null;
+  function syncHost(force=true){
+    const selected=Object.values(app.canvas?.selected_nodes??{});
+    const node=selected.length===1?selected[0]:null;
+    if(!force&&lastSelected===node&&lastSelectedTitle===node?.title)return;
+    lastSelected=node;lastSelectedTitle=node?.title;
+    syncHostBranding(document,node);
+  }
+  let pending=false;
+  const observer=new MutationObserver(()=>{
+    if(pending)return;
+    pending=true;
+    requestAnimationFrame(()=>{pending=false;syncHost();});
+  });
+  observer.observe(document.body,{childList:true,characterData:true,subtree:true});syncHost();
   // Mark only our Vue nodes; remove stale markers if a DOM node is reused.
   function syncHeaders(){
     for(const title of document.querySelectorAll('[data-testid="node-title"]')) {
-      const text=title.textContent.trim();
       const header=title.closest('[data-testid^="node-header-"], .lg-node-header');
       if(!header)continue;
       // Resolve the node by identity when possible, not just its default title.
@@ -286,7 +280,7 @@ function installBranding() {
       const editable=title.firstElementChild,mark=match&&!title.querySelector('input');
       if(editable){
         editable.toggleAttribute('data-rdh-title-mark',mark);
-        editable.toggleAttribute('data-rdh-title-mark-custom',mark&&!text.startsWith('🔴'));
+        editable.removeAttribute('data-rdh-title-mark-custom');
       }
       installHelpButton(header,kind,title);
       const wrapper=header.closest('[data-node-id]') ?? header.closest('.lg-node');
@@ -295,7 +289,7 @@ function installBranding() {
       }
     }
   }
-  syncHeaders();return syncHeaders;
+  syncHeaders();return ()=>{syncHeaders();syncHost(false);};
 }
 function refreshGraph(graph, visited=new Set(), reset=false) {
   if(!graph||visited.has(graph))return; visited.add(graph);
@@ -307,7 +301,7 @@ function refreshGraph(graph, visited=new Set(), reset=false) {
   }
 }
 app.registerExtension({
-  name:'RedDevilHouse.UtilityNodes.v0.6.1',
+  name:'RedDevilHouse.UtilityNodes.v0.7.0',
   setup() {
     let syncHeaders=()=>{};
     try { syncHeaders=installBranding(); } catch(error) { console.warn('RDH: category icon unavailable',error); }
