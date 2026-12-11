@@ -23,6 +23,12 @@ const labelSelectors=[
   '.option-container .option-display-name > div > span', '.option-container .option-category',
   '[data-testid="node-preview-card"] h3', '[data-testid="node-preview-card"] p.truncate',
   '[data-testid="properties-panel"] span.truncate',
+  // ErrorNodeCard (frontend 1.59.15): title only, not the error message.
+  '[data-testid="properties-panel"] .flex.min-h-8.flex-wrap.items-center.gap-2 > span > button.truncate',
+  '[data-testid="properties-panel"] .flex.min-h-8.flex-wrap.items-center.gap-2 > span > span.truncate',
+  '[data-testid="properties-panel"] button[aria-controls] > span.truncate.text-sm',
+  '[data-testid="node-library-bookmark-tree"] .node-label .editable-text',
+  '[data-testid^="node-library-"] .node-label .editable-text',
   '[data-testid="properties-panel"] > section h3 .editable-text',
 ].join(',');
 export function syncHostBranding(root, selectedNode=null) {

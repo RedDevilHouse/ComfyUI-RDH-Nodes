@@ -110,6 +110,15 @@ try{
   check(!drop()&&accepted===1,'drop on result did not reach local reference handler');
   calc.node.inputs=[{name:'image',link:0}];drop();check(accepted===1,'connected IMAGE did not retain priority');
   workspace.disconnect();
+  // Error card titles use the same scoped host branding; error messages remain plain.
+  const errorHost=document.createElement('div');errorHost.dataset.testid='properties-panel';
+  errorHost.innerHTML='<div class="flex min-h-8 flex-wrap items-center gap-2"><span><button class="truncate">RDH Performance Monitor · v0.7.0</button></span></div><p>RDH Performance Monitor · v0.7.0</p>';
+  host.append(errorHost);syncHostBranding(errorHost);
+  check(errorHost.querySelector('button').hasAttribute('data-rdh-host-mark'),'error title logo missing');
+  check(!errorHost.querySelector('p').hasAttribute('data-rdh-host-mark'),'error message incorrectly branded');
+  errorHost.querySelector('button').textContent='Other node';syncHostBranding(errorHost);
+  check(!errorHost.querySelector('button').hasAttribute('data-rdh-host-mark'),'stale error title logo');
+  errorHost.remove();
   // Real chart module: enlarging only its allocated height updates SVG geometry, not font sizes.
   const chartHost=monitor.content.querySelector('#chartHost');chartHost.style.height='220px';
   const chart=createPerformanceChart(chartHost);const now=Date.now()/1000;
