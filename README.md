@@ -10,7 +10,7 @@ A growing collection of ComfyUI nodes I build for my own workflows and share her
 
 | Node | What it does |
 | --- | --- |
-| [RDH Resolution Calculator](#rdh-resolution-calculator) | Calculate image dimensions from a pixel budget and aspect ratio. |
+| [RDH Resolution Calculator](#rdh-resolution-calculator) | Calculate image dimensions from a pixel budget and aspect ratio, and optionally resize a connected image. |
 | [RDH Prompt](#rdh-prompt) | Pass a multiline text prompt to an encoder. |
 | [RDH Performance Monitor](#rdh-performance-monitor) | Track memory, swap activity and node execution times. |
 
@@ -44,6 +44,7 @@ Choose a **Pixel Budget**, set the proportions and select the pixel multiple. Th
 - Open or drop a local reference image to read its aspect ratio, then adjust the proportions if needed.
 - Connect an `IMAGE` output to follow its proportions automatically. Disconnect it to keep the displayed ratio and edit it manually.
 - Connect the `width` and `height` outputs to compatible size inputs in your workflow.
+- Connect the new `image` output to pass a resized IMAGE batch using native Lanczos interpolation without cropping. It requires a connected IMAGE input; calculator-only workflows keep their existing integer outputs.
 
 [Parameters, presets and rounding →](docs/resolution-calculator.md)
 

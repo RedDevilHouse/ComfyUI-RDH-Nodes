@@ -1,7 +1,7 @@
 """RDH utility nodes. Pure Python; no additional dependencies."""
 from math import sqrt, floor, gcd
 
-VERSION = "0.6.1"
+VERSION = "0.7.0"
 CATEGORY = "🔴 Red Devil House"
 
 PRESETS = ("Custom", "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "13:19", "19:13", "21:9")
@@ -32,7 +32,7 @@ def calculate_resolution(pixel_budget, aspect_ratio, ratio_width, ratio_height, 
 
 class RDHPrompt:
     CATEGORY = CATEGORY
-    DESCRIPTION = "Red Devil House v0.6.1. Enter a text prompt. Passes text unchanged to a compatible encoder. Use a separate negative prompt if required by your workflow."
+    DESCRIPTION = "Red Devil House v0.7.0. Enter a text prompt. Passes text unchanged to a compatible encoder. Use a separate negative prompt if required by your workflow."
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("prompt",)
     FUNCTION = "output_prompt"
@@ -47,9 +47,9 @@ class RDHPrompt:
 
 class RDHResolutionCalculator:
     CATEGORY = CATEGORY
-    DESCRIPTION = "Red Devil House v0.6.1. Choose a target pixel count and aspect ratio. Dimensions are rounded to the selected multiple and returned as integer width and height outputs. Manual ratio edits select Custom. Open or drop a local reference to set editable proportions. A connected IMAGE takes priority at execution. Actual pixel count may differ from the target."
-    RETURN_TYPES = ("INT", "INT")
-    RETURN_NAMES = ("width", "height")
+    DESCRIPTION = "Red Devil House v0.7.0. Choose a target pixel count and aspect ratio. Dimensions are rounded to the selected multiple and returned as integer width and height outputs. Manual ratio edits select Custom. Open or drop a local reference to set editable proportions. A connected IMAGE takes priority at execution and is resized to the calculated dimensions with Lanczos, without cropping. Without an input IMAGE, only the integer outputs are usable. Actual pixel count and aspect ratio may differ from the target."
+    RETURN_TYPES = ("INT", "INT", "IMAGE")
+    RETURN_NAMES = ("width", "height", "image")
     FUNCTION = "calculate"
 
     @classmethod
@@ -60,20 +60,33 @@ class RDHResolutionCalculator:
             "ratio_width": ("INT", {"default": 13, "min": 1, "max": 1000000, "step": 1, "tooltip": "Custom width proportion."}),
             "ratio_height": ("INT", {"default": 19, "min": 1, "max": 1000000, "step": 1, "tooltip": "Custom height proportion."}),
             "multiple": (list(ALIGNMENTS), {"default": "16", "tooltip": "Round both dimensions to this pixel multiple."}),
-        }, "optional": {"image": ("IMAGE", {"tooltip": "Use the connected image dimensions instead of the manual aspect ratio."})}}
+        }, "optional": {"image": ("IMAGE", {"tooltip": "Use the connected image dimensions instead of the manual aspect ratio, and output the resized IMAGE."})}}
 
     def calculate(self, pixel_budget, aspect_ratio, ratio_width, ratio_height, multiple, image=None):
         if image is None:
-            return calculate_resolution(pixel_budget, aspect_ratio, ratio_width, ratio_height, multiple)
-        # ComfyUI IMAGE is a BHWC tensor. Read shape only: no copy, resize or device transfer.
+            width, height = calculate_resolution(pixel_budget, aspect_ratio, ratio_width, ratio_height, multiple)
+            return width, height, None
+        # ComfyUI IMAGE is a BHWC tensor.
         shape = getattr(image, "shape", ())
         if len(shape) != 4 or any(int(v) <= 0 for v in shape):
             raise ValueError("Reference IMAGE must be a non-empty BHWC image batch.")
         h, w = int(shape[1]), int(shape[2])
         divisor = gcd(w, h)
         result = calculate_resolution(pixel_budget, "Custom", w // divisor, h // divisor, multiple)
+        output_width, output_height = result
+        if (w, h) == result:
+            resized = image
+        else:
+            # Import only on the resize path: the dimension calculator remains usable standalone.
+            from comfy.utils import common_upscale
+            # Native resize takes BCHW. Keep the whole batch and do not crop.
+            scaled = common_upscale(image.movedim(-1, 1), output_width, output_height, "lanczos", "disabled")
+            # ComfyUI's Lanczos helper may squeeze a single-channel image.
+            if scaled.ndim == 3 and int(shape[3]) == 1:
+                scaled = scaled.unsqueeze(1)
+            resized = scaled.movedim(1, -1)
         # A small execution result for the frontend; do not mutate saved manual widgets.
-        return {"result": result, "ui": {"rdh_reference_size": [{
+        return {"result": (*result, resized), "ui": {"rdh_reference_size": [{
             "width": w, "height": h, "output_width": result[0], "output_height": result[1],
             "pixel_budget": pixel_budget, "multiple": int(multiple),
         }]}}

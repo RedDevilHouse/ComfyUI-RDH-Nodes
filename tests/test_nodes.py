@@ -24,7 +24,7 @@ class TestRDH(unittest.TestCase):
         for text in ["", "  Do not include text.\n\nPortrait — 日本語  "]:
             self.assertEqual(RDHPrompt().output_prompt(text),(text,))
     def test_node_contract(self):
-        self.assertEqual(RDHResolutionCalculator().calculate(1011712,"13:19",13,19,"16"),(832,1216))
+        self.assertEqual(RDHResolutionCalculator().calculate(1011712,"13:19",13,19,"16"),(832,1216,None))
         self.assertEqual(RDHPrompt.RETURN_TYPES,("STRING",))
 
     def test_flat_category(self):
@@ -44,6 +44,6 @@ class TestRDH(unittest.TestCase):
             self.assertEqual(set(module.NODE_CLASS_MAPPINGS), {"RDHPrompt", "RDHResolutionCalculator", "RDHPerformanceMonitor"})
             self.assertEqual(set(module.NODE_DISPLAY_NAME_MAPPINGS), set(module.NODE_CLASS_MAPPINGS))
     def test_version(self):
-        self.assertEqual(VERSION,"0.6.1")
+        self.assertEqual(VERSION,"0.7.0")
 
 if __name__ == "__main__": unittest.main()

@@ -2,7 +2,7 @@
 
 [Back to README](../README.md)
 
-The node calculates output width and height from a target pixel count and an aspect ratio. It does not resize the reference image or run a model.
+The node calculates output width and height from a target pixel count and an aspect ratio. When a ComfyUI IMAGE is connected, it also returns that image resized to the calculated dimensions. It does not run a model.
 
 ## Controls
 
@@ -13,13 +13,18 @@ The node calculates output width and height from a target pixel count and an asp
 | `ratio_width`, `ratio_height` | Positive integer proportions, 1–1,000,000 each. |
 | `multiple` | Width and height alignment: 8, 16, 32 or 64. Default 16. |
 | `image` | Optional IMAGE input. Actual connected image dimensions take precedence at execution. |
-| `width`, `height` | INT outputs for compatible size inputs. |
+| `width`, `height` | INT outputs for compatible size inputs; existing output slots are unchanged. |
+| `image` (output) | Resized IMAGE batch; usable only with a connected IMAGE input. |
 
 ## Using an image
 
 Open a local file with **Load reference**, or drop it anywhere on the calculator's dark workspace. Resize the node to enlarge the proportional output diagram. The Load reference button grows horizontally and up to twice its compact height; further height is allocated to the diagram. The entire dark workspace remains a drop target. The diagram fits the available width and height without a fixed maximum; its proportions always represent the calculated output. Its reduced integer aspect ratio fills the editable ratio fields. The file is read in the browser; this operation does not upload it or save it in the workflow.
 
-Alternatively, connect a ComfyUI `IMAGE` output. The ratio fields are set to Custom and locked while connected. Pixel Budget and Multiple remain editable. Load Image updates the preview before execution when dimensions can be read; other sources may show a 16:9 preview until actual dimensions are available. At execution the backend reads the input tensor's shape, without copying, resizing or transferring the image. Disconnect the wire to keep the currently displayed proportions and edit them manually. If the source dimensions are not yet available, this retains the preview ratio.
+Alternatively, connect a ComfyUI `IMAGE` output. The ratio fields are set to Custom and locked while connected. Pixel Budget and Multiple remain editable. Load Image updates the preview before execution when dimensions can be read; other sources may show a 16:9 preview until actual dimensions are available. At execution the backend reads the input tensor's shape, then uses ComfyUI's native Lanczos resize without cropping to produce the calculated dimensions. The full batch is retained. If the dimensions already match, the original tensor is returned unchanged. Lanczos uses ComfyUI's native CPU/Pillow conversion, which may quantize pixels; this is not a lossless resize. Disconnect the wire to keep the currently displayed proportions and edit them manually. If the source dimensions are not yet available, this retains the preview ratio.
+
+The local browser reference only sets the aspect ratio; it does not supply an IMAGE tensor. With no connected IMAGE input, the node still returns width and height and the IMAGE output is empty. Do not connect that output downstream unless the input IMAGE is connected.
+
+Example: a 1536 × 1024 IMAGE, Pixel Budget 500,000 and Multiple 32 produce 864 × 576 (497,664 pixels). Connect the resized IMAGE to an image encoder or other image input. Independent dimension rounding can slightly change the aspect ratio; resizing does not crop or add padding. For extreme ratios or small budgets the deviation may be substantial.
 
 ## Presets
 
