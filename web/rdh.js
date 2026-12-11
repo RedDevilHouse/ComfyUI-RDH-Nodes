@@ -252,9 +252,13 @@ function installBranding() {
     [data-rdh-node-scope] textarea, [data-rdh-node-scope] .comfy-multiline-input { color:#E2E2E3 !important; background-color:#111214 !important; caret-color:#E2E2E3; }
     button[data-rdh-help] { appearance:none;display:inline-flex;align-items:center;justify-content:center;flex:0 0 18px;width:18px;height:18px;margin:0 5px 0 auto;padding:0;border:1px solid #E52626;border-radius:50%;background:transparent;color:#E52626;font:600 12px system-ui;cursor:help; }
   `;document.head.appendChild(style);
-  function syncHost(){
+  let lastSelected=null,lastSelectedTitle=null;
+  function syncHost(force=true){
     const selected=Object.values(app.canvas?.selected_nodes??{});
-    syncHostBranding(document,selected.length===1?selected[0]:null);
+    const node=selected.length===1?selected[0]:null;
+    if(!force&&lastSelected===node&&lastSelectedTitle===node?.title)return;
+    lastSelected=node;lastSelectedTitle=node?.title;
+    syncHostBranding(document,node);
   }
   let pending=false;
   const observer=new MutationObserver(()=>{
@@ -285,7 +289,7 @@ function installBranding() {
       }
     }
   }
-  syncHeaders();return ()=>{syncHeaders();syncHost();};
+  syncHeaders();return ()=>{syncHeaders();syncHost(false);};
 }
 function refreshGraph(graph, visited=new Set(), reset=false) {
   if(!graph||visited.has(graph))return; visited.add(graph);

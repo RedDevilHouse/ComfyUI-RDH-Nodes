@@ -5,7 +5,7 @@ export const RDH_NAMES = Object.freeze({
   RDHPerformanceMonitor:'RDH Performance Monitor',
 });
 export function normalizeDefaultTitle(title, kind, version) {
-  const base=RDH_NAMES[kind], raw=String(title??'');
+  const base=Object.hasOwn(RDH_NAMES,kind)?RDH_NAMES[kind]:null, raw=String(title??'');
   if(!base)return raw;
   const old=raw.replace(/^🔴\s*/u,'');
   if(!old||old===base||(old.startsWith(base+' · ')&&/^v\d+\.\d+\.\d+$/.test(old.slice(base.length+3))))return base+' · v'+version;
@@ -26,16 +26,18 @@ const labelSelectors=[
   '[data-testid="properties-panel"] > section h3 .editable-text',
 ].join(',');
 export function syncHostBranding(root, selectedNode=null) {
-  const labels=[...(root.matches?.(labelSelectors)?[root]:[]),...root.querySelectorAll(labelSelectors)];
+  const selector=labelSelectors+', [data-rdh-host-mark]';
+  const labels=[...(root.matches?.(selector)?[root]:[]),...root.querySelectorAll(selector)];
   for(const label of labels){
+    if(!label.matches(labelSelectors)){label.removeAttribute('data-rdh-host-mark');continue;}
     const text=label.textContent.trim();
     const inspector=label.matches('[data-testid="properties-panel"] > section h3 .editable-text');
     const editing=Boolean(label.querySelector('input, textarea, [contenteditable="true"]'));
     const kind=selectedNode?.comfyClass??selectedNode?.type;
-    const matchesSelection=Boolean(inspector&&RDH_NAMES[kind]&&text===String(selectedNode.title??'').trim());
+    const matchesSelection=Boolean(inspector&&Object.hasOwn(RDH_NAMES,kind)&&text===String(selectedNode.title??'').trim());
     // Avoid branding a group/non-RDH selection whose editable title happens to match.
-    const exact=inspector&&selectedNode ? Boolean(RDH_NAMES[kind]&&isRDHLabel(text)) : isRDHLabel(text);
-    const mark=!editing&&(exact||matchesSelection)&&!labels.some(other=>other!==label&&label.contains(other)&&isRDHLabel(other.textContent));
+    const exact=inspector&&selectedNode ? Boolean(Object.hasOwn(RDH_NAMES,kind)&&isRDHLabel(text)) : isRDHLabel(text);
+    const mark=!editing&&(exact||matchesSelection)&&!Array.from(label.querySelectorAll(labelSelectors)).some(other=>isRDHLabel(other.textContent));
     label.toggleAttribute('data-rdh-host-mark',mark);
   }
 }
