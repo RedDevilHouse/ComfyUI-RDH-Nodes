@@ -2,7 +2,7 @@
 from math import sqrt, floor, gcd
 
 VERSION = "0.7.0"
-CATEGORY = "🔴 Red Devil House"
+CATEGORY = "Red Devil House"
 
 PRESETS = ("Custom", "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "13:19", "19:13", "21:9")
 ALIGNMENTS = ("8", "16", "32", "64")

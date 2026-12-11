@@ -29,7 +29,7 @@ class TestRDH(unittest.TestCase):
 
     def test_flat_category(self):
         for node in (RDHPrompt,RDHPerformanceMonitor,RDHResolutionCalculator):
-            self.assertEqual(node.CATEGORY,"🔴 Red Devil House")
+            self.assertEqual(node.CATEGORY,"Red Devil House")
         self.assertNotIn("/",CATEGORY)
     def test_release_registration(self):
         import importlib.util
@@ -43,6 +43,7 @@ class TestRDH(unittest.TestCase):
             spec.loader.exec_module(module)
             self.assertEqual(set(module.NODE_CLASS_MAPPINGS), {"RDHPrompt", "RDHResolutionCalculator", "RDHPerformanceMonitor"})
             self.assertEqual(set(module.NODE_DISPLAY_NAME_MAPPINGS), set(module.NODE_CLASS_MAPPINGS))
+            self.assertTrue(all(name.startswith('RDH ') and '🔴' not in name for name in module.NODE_DISPLAY_NAME_MAPPINGS.values()))
     def test_version(self):
         self.assertEqual(VERSION,"0.7.0")
 

@@ -117,6 +117,8 @@ No additional packages or model downloads are required for a standard ComfyUI in
 
 I've tested these nodes on my Mac (Apple Silicon / MPS), using ComfyUI 0.47.0 with frontend 1.59.15. CUDA memory metrics are implemented, but I haven't tested them on NVIDIA hardware yet. Swap I/O uses macOS or Linux system counters when available. Other ComfyUI and frontend versions have not been verified.
 
+RDH branding is rendered from the bundled logo asset, not an emoji in node names. Existing default titles from 0.6.x are migrated on load; custom titles and node IDs are retained. The category is now `Red Devil House`. UI surfaces that do not support the extension's decoration show plain text rather than a substitute red dot. The new branding coverage requires a live frontend verification.
+
 [↑ Back to overview](#overview)
 
 ## License

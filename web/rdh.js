@@ -2,6 +2,7 @@ import { app } from '../../scripts/app.js';
 import { calculateResolution, calculateImageGeometry, referenceRatio } from './resolution.js';
 import { bindReferenceDrop, imageLink, readReferenceSize, createImageSource, setRatioLock } from './reference-input.js';
 import { VERSION, ratioEdits } from './editor-state.js';
+import { RDH_NAMES, normalizeDefaultTitle, syncHostBranding } from './branding.js';
 import { addPerformanceMonitor } from './performance-monitor.js';
 import { installPanelLayout, installNodeSizing, installCanvasMark, createResolutionWorkspace, resolveRDHHeaderKind } from './ui-layout.js';
 
@@ -12,7 +13,7 @@ const brandedNodes = new WeakSet();
 const palette = {header:'#161719', body:'#1C1D1F', inset:'#111214', line:'#353639', text:'#E2E2E3', muted:'#A3A4A7'};
 const logoURL = new URL('./assets/rdh-mark.png', import.meta.url).href;
 const typeOf = n => n.comfyClass ?? n.type;
-const names = { RDHPrompt:'RDH Prompt', RDHResolutionCalculator:'RDH Resolution Calculator', RDHPerformanceMonitor:'RDH Performance Monitor' };
+const names = RDH_NAMES;
 const findWidget = (node,name) => node.widgets?.find(w => w.name === name);
 const linked = (node, keys) => node.inputs?.some(i => i.link != null && keys.includes(i.name));
 function el(tag, styles, parent) {
@@ -28,12 +29,9 @@ function smallHeader(root, label) {
 }
 function theme(node) {
   node.shape='box'; node.color=palette.header; node.bgcolor=palette.body;
-  // Preserve author titles; update both earlier default and marked default titles.
-  const base=names[typeOf(node)];
-  const old=String(node.title??'').replace(/^🔴\s*/u,'');
-  if(base && (!old || old===base || (old.startsWith(base+' · ') && /^v\d+\.\d+\.\d+$/.test(old.slice(base.length+3))))) {
-    node.title=`🔴 ${base} · v${VERSION}`;
-  }
+  // Migrate only old default titles; preserve author-defined titles.
+  const title=normalizeDefaultTitle(node.title,typeOf(node),VERSION);
+  if(node.title!==title)node.title=title;
   for(const w of node.widgets??[]){const input=w.inputEl??w.element;if(input?.tagName==='TEXTAREA'){input.style.color=palette.text;input.style.backgroundColor=palette.inset;}}
   node.setDirtyCanvas?.(true,true);
 }
@@ -247,36 +245,27 @@ function installHelpButton(header, kind, title) {
   if(pin)row.insertBefore(button,pin);else row.appendChild(button);
 }
 function installBranding() {
-  const selector='.litemenu-entry, .p-contextmenu .p-menuitem-text, .p-contextmenu-item-label';
-  const namesList=Object.values(names);
-  function isLabel(text){return text==='🔴 Red Devil House'||namesList.some(n=>text===`🔴 ${n} · v${VERSION}`);}
-  function decorate(entry) {
-    if(entry.querySelector('img[data-rdh-category-icon]')) return;
-    if(!isLabel(entry.textContent.trim().replace(/\s*[>›▸]\s*$/u,'')))return;
-    const walker=document.createTreeWalker(entry,NodeFilter.SHOW_TEXT);
-    let t;while((t=walker.nextNode())) {
-      if(!t.nodeValue.includes('🔴'))continue;
-      const before=t.nodeValue,img=document.createElement('img');
-      img.dataset.rdhCategoryIcon='1';img.src=logoURL;img.alt='';img.setAttribute('aria-hidden','true');
-      Object.assign(img.style,{width:'20px',height:'20px',objectFit:'contain',verticalAlign:'middle',marginRight:'5px',pointerEvents:'none',display:'inline-block'});
-      img.addEventListener('error',()=>{t.nodeValue=before;img.remove();},{once:true});
-      t.nodeValue=before.replace('🔴 ','').replace('🔴','');t.parentNode.insertBefore(img,t);break;
-    }
-  }
   const style=document.createElement('style');style.textContent=`
     [data-rdh-title-mark] { position:relative; }
-    [data-rdh-title-mark-custom] { padding-left:1.35em; box-sizing:border-box; }
-    [data-rdh-title-mark]::before { content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:1.2em;height:1.2em;background:#161719 url("${logoURL}") center/contain no-repeat;z-index:1;pointer-events:none; }
+    [data-rdh-title-mark], [data-rdh-host-mark] { position:relative; }
+    [data-rdh-title-mark]::before, [data-rdh-host-mark]::before { content:'';display:inline-block;width:1.2em;height:1.2em;margin-right:.32em;vertical-align:-.2em;background:url("${logoURL}") center/contain no-repeat;pointer-events:none; }
     [data-rdh-node-scope] textarea, [data-rdh-node-scope] .comfy-multiline-input { color:#E2E2E3 !important; background-color:#111214 !important; caret-color:#E2E2E3; }
     button[data-rdh-help] { appearance:none;display:inline-flex;align-items:center;justify-content:center;flex:0 0 18px;width:18px;height:18px;margin:0 5px 0 auto;padding:0;border:1px solid #E52626;border-radius:50%;background:transparent;color:#E52626;font:600 12px system-ui;cursor:help; }
   `;document.head.appendChild(style);
-  function scan(root){if(root.nodeType!==1)return;if(root.matches(selector))decorate(root);root.querySelectorAll(selector).forEach(decorate);}
-  const observer=new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)scan(n);});
-  observer.observe(document.body,{childList:true,subtree:true});scan(document.body);
+  function syncHost(){
+    const selected=Object.values(app.canvas?.selected_nodes??{});
+    syncHostBranding(document,selected.length===1?selected[0]:null);
+  }
+  let pending=false;
+  const observer=new MutationObserver(()=>{
+    if(pending)return;
+    pending=true;
+    requestAnimationFrame(()=>{pending=false;syncHost();});
+  });
+  observer.observe(document.body,{childList:true,characterData:true,subtree:true});syncHost();
   // Mark only our Vue nodes; remove stale markers if a DOM node is reused.
   function syncHeaders(){
     for(const title of document.querySelectorAll('[data-testid="node-title"]')) {
-      const text=title.textContent.trim();
       const header=title.closest('[data-testid^="node-header-"], .lg-node-header');
       if(!header)continue;
       // Resolve the node by identity when possible, not just its default title.
@@ -287,7 +276,7 @@ function installBranding() {
       const editable=title.firstElementChild,mark=match&&!title.querySelector('input');
       if(editable){
         editable.toggleAttribute('data-rdh-title-mark',mark);
-        editable.toggleAttribute('data-rdh-title-mark-custom',mark&&!text.startsWith('🔴'));
+        editable.removeAttribute('data-rdh-title-mark-custom');
       }
       installHelpButton(header,kind,title);
       const wrapper=header.closest('[data-node-id]') ?? header.closest('.lg-node');
@@ -296,7 +285,7 @@ function installBranding() {
       }
     }
   }
-  syncHeaders();return syncHeaders;
+  syncHeaders();return ()=>{syncHeaders();syncHost();};
 }
 function refreshGraph(graph, visited=new Set(), reset=false) {
   if(!graph||visited.has(graph))return; visited.add(graph);
