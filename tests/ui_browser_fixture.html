@@ -7,7 +7,7 @@
 </style>
 <main id="fixtures"></main><pre id="result">Running</pre>
 <script type="module">
-import {installPanelLayout,installNodeSizing,PANEL_MARGIN,createResolutionWorkspace} from '../web/ui-layout.js';
+import {installPanelLayout,installNodeSizing,PANEL_MARGIN,createResolutionWorkspace,showAnchoredHelp} from '../web/ui-layout.js';
 import {chartGeometry,createPerformanceChart} from '../web/performance-chart.js';
 import {bindReferenceDrop} from '../web/reference-input.js';
 const host=document.querySelector('#fixtures'),result=document.querySelector('#result');let count=0;
@@ -106,6 +106,35 @@ try{
   const list=monitor.content.querySelector('#list'),expand=monitor.content.querySelector('#expand');expand.onclick=()=>{list.style.display=list.style.display==='none'?'block':'none';};expand.click();await frame();
   check(list.scrollHeight<=list.clientHeight+1||list.clientHeight<=135,'Executed nodes overflow is not bounded');
   const copy=monitor.content.querySelector('[data-footer]');check(copy.getBoundingClientRect().bottom<=monitor.root.getBoundingClientRect().bottom+1,'Copy report button is clipped');
+  // Contextual help uses the real shared popup controller, not a layout mock.
+  const trigger=document.createElement('button');trigger.textContent='?';
+  Object.assign(trigger.style,{position:'fixed',left:'32px',top:'32px',width:'24px',height:'24px',padding:'0'});
+  document.body.append(trigger);
+  const openHelp=()=>{
+    const dialog=document.createElement('dialog');dialog.dataset.fixtureHelp='1';
+    const body=document.createElement('p');body.textContent='Long help text. '.repeat(500);dialog.append(body);
+    const close=document.createElement('button');close.textContent='Close';dialog.append(close);
+    showAnchoredHelp(dialog,{key:trigger,element:trigger,getRect:()=>trigger.getBoundingClientRect()},close);
+  };
+  trigger.addEventListener('click',openHelp);
+  const popup=()=>document.querySelector('[data-fixture-help]');
+  const viewport=()=>({w:document.documentElement.clientWidth,h:document.documentElement.clientHeight});
+  trigger.click();await frame();
+  check(popup()?.open&&!popup().matches(':modal'),'help must not block the rest of the UI');
+  check(popup().scrollHeight>popup().clientHeight,'long help text must scroll');
+  let rect=popup().getBoundingClientRect(),anchorRect=trigger.getBoundingClientRect();
+  if(viewport().w>=600)check(rect.left>=anchorRect.right,'help did not open on the preferred side');
+  trigger.style.left=(viewport().w-34)+'px';await frame();
+  rect=popup().getBoundingClientRect();anchorRect=trigger.getBoundingClientRect();
+  if(viewport().w>=600)check(rect.right<=anchorRect.left+1,'help did not follow anchor to the opposite side');
+  check(rect.left>=0&&rect.top>=0&&rect.right<=viewport().w+1&&rect.bottom<=viewport().h+1,'help exceeds viewport');
+  trigger.click();check(!popup(),'repeat click must close help');
+  trigger.click();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  check(!popup()&&document.activeElement===trigger,'Escape did not close help and restore focus');
+  trigger.click();document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+  check(!popup(),'outside pointer did not dismiss help');
+  trigger.click();popup().querySelector('button').click();check(!popup(),'Close button did not dismiss help');
+  trigger.click();trigger.remove();await frame();check(!popup(),'detached trigger left stale help');
   result.textContent='PASS '+count+' responsive browser assertions';result.dataset.status='pass';
 }catch(error){result.textContent='FAIL '+error.stack;result.dataset.status='fail';throw error;}
 </script>

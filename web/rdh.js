@@ -3,7 +3,7 @@ import { calculateResolution, referenceRatio } from './resolution.js';
 import { bindReferenceDrop, imageLink, readReferenceSize, createImageSource, setRatioLock } from './reference-input.js';
 import { VERSION, ratioEdits } from './editor-state.js';
 import { addPerformanceMonitor } from './performance-monitor.js';
-import { installPanelLayout, installNodeSizing, installCanvasMark, createResolutionWorkspace, resolveRDHHeaderKind } from './ui-layout.js';
+import { installPanelLayout, installNodeSizing, installCanvasMark, createResolutionWorkspace, resolveRDHHeaderKind, showAnchoredHelp, rdhHelpKind } from './ui-layout.js';
 
 const kinds = new Set(['RDHPrompt','RDHResolutionCalculator','RDHPerformanceMonitor']);
 const fields = ['pixel_budget','aspect_ratio','ratio_width','ratio_height','multiple'];
@@ -169,9 +169,18 @@ function addResolution(node) {
   states.set(node,{update(reset){update(reset);layout.sync();},fit:layout.fit}); update(true);
 }
 function attach(node, fresh=false) {
-  if(!kinds.has(typeOf(node))) return;
-  theme(node);
-  if(!brandedNodes.has(node)){installCanvasMark(node,logoURL,palette,app,()=>openHelp(typeOf(node)));brandedNodes.add(node);}
+  const kind=rdhHelpKind(node,kinds);
+  if(!kind)return;
+  const isRDHNode=kinds.has(kind);
+  if(isRDHNode)theme(node);
+  if(!brandedNodes.has(node)){
+    installCanvasMark(node,logoURL,palette,app,(event,rect)=>{
+      const currentKind=rdhHelpKind(node,kinds);
+      if(rect&&currentKind)openHelp(currentKind,{key:node,canvas:event.target,getRect:()=>rect});
+    },isRDHNode);
+    brandedNodes.add(node);
+  }
+  if(!isRDHNode)return;
   if(!states.has(node)) {
     if(typeOf(node)==='RDHResolutionCalculator') addResolution(node);
     else if(typeOf(node)==='RDHPerformanceMonitor') {
@@ -198,13 +207,28 @@ const resolutionHelpRows = [
   ['5:4','1120 × 896','1,003,520'],['9:16','752 × 1344','1,010,688'],['16:9','1344 × 752','1,010,688'],
   ['13:19','832 × 1216','1,011,712'],['19:13','1216 × 832','1,011,712'],['21:9','1536 × 656','1,007,616']
 ];
-function openHelp(kind) {
-  if(!help[kind])return;
-  const old=document.querySelector('dialog[data-rdh-help-dialog]');old?.remove();
+const profileLinks = [
+  ['DeviantArt','https://www.deviantart.com/reddevilhouse'],
+  ['Civitai Red','https://civitai.red/user/Red_Devil_House'],
+  ['Civitai Blue','https://civitai.com/user/Red_Devil_House'],
+];
+const helpName=kind=>kind==='RDHBrandBanner'?'Red Devil House':names[kind];
+function openHelp(kind,anchor) {
+  if((kind!=='RDHBrandBanner'&&!help[kind])||!anchor)return;
   const dialog=document.createElement('dialog');dialog.dataset.rdhHelpDialog='1';
+  dialog.setAttribute('aria-label',helpName(kind)+' help');
   Object.assign(dialog.style,{background:palette.body,color:palette.text,border:`1px solid ${palette.line}`,borderRadius:'4px',padding:'20px',maxWidth:'420px',maxHeight:'80vh',overflowY:'auto',fontFamily:'system-ui',lineHeight:'1.5'});
-  const heading=el('h3',{margin:'0 0 12px'},dialog);heading.textContent=names[kind];
-  const body=el('p',{margin:'0 0 16px'},dialog);body.textContent=help[kind];
+  const heading=el('h3',{margin:'0 0 12px'},dialog);heading.textContent=helpName(kind);
+  if(kind==='RDHBrandBanner'){
+    const links=el('ul',{margin:'0 0 16px',paddingLeft:'20px'},dialog);
+    for(const [label,url] of profileLinks){
+      const item=el('li',{marginBottom:'6px'},links);
+      const link=el('a',{color:'#80B4E5',textDecoration:'underline'},item);
+      link.textContent=label;link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+    }
+  }else{
+    const body=el('p',{margin:'0 0 16px'},dialog);body.textContent=help[kind];
+  }
   if(kind==='RDHResolutionCalculator'){
     const table=el('table',{borderCollapse:'collapse',width:'100%',fontSize:'12px',margin:'0 0 16px'},dialog);
     const head=document.createElement('thead'),headerRow=document.createElement('tr');
@@ -222,9 +246,7 @@ function openHelp(kind) {
     table.appendChild(tbody);
   }
   const close=el('button',{color:palette.text,background:'#303134',padding:'6px 12px',border:'1px solid #555'},dialog);close.textContent='Close';close.type='button';
-  close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-  document.body.appendChild(dialog);
-  if(typeof dialog.showModal==='function')dialog.showModal();else{dialog.remove();window.alert(help[kind]);}
+  showAnchoredHelp(dialog,anchor,close);
 }
 function installHelpButton(header, kind, title) {
   let button=header.querySelector('button[data-rdh-help]');
@@ -237,11 +259,12 @@ function installHelpButton(header, kind, title) {
   if(button?.dataset.rdhHelp===kind && button.parentElement===row && (pin ? button.nextElementSibling===pin : button===row.lastElementChild)) return;
   button?.remove();
   button=document.createElement('button'); button.type='button';button.dataset.rdhHelp=kind;
-  button.textContent='?';button.title=help[kind];button.setAttribute('aria-label',`${names[kind]} help`);
+  button.textContent='?';button.title='Help';button.setAttribute('aria-label',`${helpName(kind)} help`);
+  button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-expanded','false');
   for(const event of ['pointerdown','mousedown','dblclick'])button.addEventListener(event,e=>e.stopPropagation());
   button.addEventListener('click',e=>{
     e.preventDefault();e.stopPropagation();
-    openHelp(kind);
+    openHelp(kind,{key:button,element:button,getRect:()=>button.getBoundingClientRect()});
   });
   if(pin)row.insertBefore(button,pin);else row.appendChild(button);
 }
@@ -282,7 +305,7 @@ function installBranding() {
       // This preserves branding and help when the author renames a Vue node.
       const id=header.getAttribute('data-testid')?.replace(/^node-header-/,'');
       const graph=app.canvas?.graph??app.graph;
-      const kind=resolveRDHHeaderKind(graph,id,kinds),match=Boolean(kind);
+      const kind=resolveRDHHeaderKind(graph,id,kinds),match=kinds.has(kind);
       const editable=title.firstElementChild,mark=match&&!title.querySelector('input');
       if(editable){
         editable.toggleAttribute('data-rdh-title-mark',mark);

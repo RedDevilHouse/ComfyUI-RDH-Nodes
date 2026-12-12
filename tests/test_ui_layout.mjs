@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fitNode,fitChangedContent,stageLabelPlacement,installCanvasMark,installPanelLayout,installNodeSizing,PANEL_MARGIN,aspectFrameSize,resolveRDHHeaderKind} from '../web/ui-layout.js';
+import {fitNode,fitChangedContent,stageLabelPlacement,installCanvasMark,installPanelLayout,installNodeSizing,PANEL_MARGIN,aspectFrameSize,resolveRDHHeaderKind,helpPopupPosition} from '../web/ui-layout.js';
 let min=[320,300];
 const makeNode=(size,properties={})=>({size,properties,computeSize:()=>[...min],setSize(next){this.size=[...next];this.onResize?.(this.size);}});
 const node=makeNode([440,450]);
@@ -45,18 +45,21 @@ panelNode.flags.collapsed=false;layout.sync();assert.deepEqual(panelNode.size,[9
 const originalImage=globalThis.Image;
 try {
   globalThis.Image=class {complete=true;naturalWidth=20;naturalHeight=20;addEventListener(){}};
-  const calls=[];let helpCount=0,originalClicks=0;
+  const calls=[];let helpCount=0,originalClicks=0,helpRect;
   const canvasNode={title:'🔴 RDH Prompt · v0.6.1',flags:{},drawTitleText(){calls.push('default');},constructor:{},title_buttons:[],onMouseDown(){originalClicks++;return false;}};
   const ctx={save(){},restore(){},measureText(s){return {width:s.length*8};},drawImage(){calls.push('mark');},fillText(s){calls.push(s);},beginPath(){},arc(){},stroke(){},fill(){}};
-  installCanvasMark(canvasNode,'local.png',{muted:'#aaa'},{canvas:{}},()=>helpCount++);
+  installCanvasMark(canvasNode,'local.png',{muted:'#aaa'},{canvas:{}},(event,rect)=>{helpCount++;helpRect=rect;});
   canvasNode.onDrawTitleText(ctx,30,[440,200],1,'14px sans-serif',false);
   assert.deepEqual(calls,['mark','RDH Prompt · v0.6.1','?']);
-  assert.equal(canvasNode.onMouseDown({button:0},[422,-15]),true);assert.equal(helpCount,1);
+  assert.equal(canvasNode.onMouseDown({button:0,clientX:100,clientY:200},[422,-15]),true);assert.equal(helpCount,1);
+  assert.deepEqual(helpRect,{left:90,top:190,right:110,bottom:210});
   canvasNode.onMouseDown({button:0},[15,-15]);assert.equal(originalClicks,1);
   calls.length=0;canvasNode.flags.collapsed=true;
   canvasNode.onDrawTitleText(ctx,30,[250,0],.4,'14px sans-serif',false);
   assert.equal(calls[0],'mark');assert.equal(calls.at(-1),'?');assert.ok(!calls.join('').includes('🔴'));
-  assert.equal(canvasNode.onMouseDown({button:0},[220,-15]),true);assert.equal(helpCount,2);
+  assert.equal(canvasNode.onMouseDown({button:0,clientX:300,clientY:400},[220,-15]),true);assert.equal(helpCount,2);
+  assert.ok(Math.abs(helpRect.left-296.2)<.01&&Math.abs(helpRect.right-304.2)<.01);
+  assert.deepEqual([helpRect.top,helpRect.bottom],[396,404]);
   canvasNode.onMouseDown({button:2},[220,-15]);assert.equal(helpCount,2);
   calls.length=0;canvasNode.flags.collapsed=false;canvasNode.title='Author title';
   canvasNode.onDrawTitleText(ctx,30,[440,200],1,'14px sans-serif',false);
@@ -136,4 +139,23 @@ console.log('Proxied Float64Array resize and JSON restore cases passed');
   assert.equal(resolveRDHHeaderKind(graph,'5',kinds),'RDHPerformanceMonitor');
   for(const id of ['2','3','4','missing',null])assert.equal(resolveRDHHeaderKind(graph,id,kinds),null);
   assert.equal(resolveRDHHeaderKind({getNodeById:()=>({comfyClass:'RDHResolutionCalculator'})},'7',kinds),'RDHResolutionCalculator');
+}
+
+// Viewport help placement: preferred side, opposite side, small-screen fallback, and vertical clamp.
+{
+  const a={left:100,right:124,top:50,bottom:74};
+  assert.deepEqual(helpPopupPosition(a,440,520,1000,650),{left:132,top:50});
+  assert.deepEqual(helpPopupPosition({...a,left:950,right:974},440,520,1000,650),{left:502,top:50});
+  assert.deepEqual(helpPopupPosition({...a,top:620,bottom:644},440,520,1000,650),{left:132,top:118});
+  assert.deepEqual(helpPopupPosition({left:150,right:170,top:40,bottom:60},300,120,320,500),{left:10,top:68});
+  assert.deepEqual(helpPopupPosition({left:150,right:170,top:440,bottom:460},300,120,320,500),{left:10,top:312});
+  console.log('Anchored help viewport placement cases passed');
+}
+
+// Banner help is opt-in. Do not claim ordinary notes or change node branding.
+{
+  const kinds=new Set(['RDHPrompt','RDHResolutionCalculator','RDHPerformanceMonitor']);
+  const graph={_nodes:[{id:9,type:'MarkdownNote',title:'RED DEVIL HOUSE',properties:{rdhBrandBanner:true}},{id:10,type:'MarkdownNote',title:'RED DEVIL HOUSE'},{id:11,type:'OtherNode',properties:{rdhBrandBanner:true}},{id:12,type:'MarkdownNote',properties:{rdhBrandBanner:'true'}}]};
+  assert.equal(resolveRDHHeaderKind(graph,'9',kinds),'RDHBrandBanner');
+  for(const id of ['10','11','12'])assert.equal(resolveRDHHeaderKind(graph,id,kinds),null);
 }
