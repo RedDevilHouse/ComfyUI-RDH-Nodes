@@ -26,6 +26,12 @@ The local browser reference only sets the aspect ratio; it does not supply an IM
 
 Example: a 1536 × 1024 IMAGE, Pixel Budget 500,000 and Multiple 32 produce 864 × 576 (497,664 pixels). Connect the resized IMAGE to an image encoder or other image input. Each axis has less than one alignment multiple of padding (for Multiple 32, at most 31 pixels total or 16 on one edge). The output canvas can be smaller than the legacy independently rounded target when that target would require excessive padding. The integer outputs describe the final canvas. The manual calculator is unchanged. The budget remains a target, not a hard cap. Edge padding is deterministic, not generative outpainting.
 
+## Choosing a resize method
+
+The IMAGE output uses ComfyUI's native Lanczos implementation, with crop disabled. When alignment requires padding, PyTorch repeats the outermost pixels and centers the content. The node does not sharpen with an AI model, invent details, or change JPEG/PNG compression settings. Native Lanczos can quantize pixels, so the resize is not lossless.
+
+If you prefer another interpolation method or an explicit crop/pad policy, connect only the width and height outputs to a separate resize node. The IMAGE output is optional; the calculator's manual mode remains available. The final canvas dimensions may include padding, so resizing directly to them is not necessarily geometrically equivalent.
+
 ## Presets
 
 At the default Pixel Budget of 1,011,712 and Multiple 16:
@@ -45,6 +51,6 @@ At the default Pixel Budget of 1,011,712 and Multiple 16:
 | 19:13 | 1216 × 832 | 1,011,712 |
 | 21:9 | 1536 × 656 | 1,007,616 |
 
-The ideal dimensions are rounded independently to the nearest selected multiple, with halfway values rounded up. Both resulting dimensions must be between 16 and 16,384 pixels. The rounded area may be above or below the target, and the final aspect ratio may differ from the requested ratio. Small pixel budgets and large alignment multiples can produce substantial differences in the final aspect ratio or pixel count.
+In manual calculator mode, the ideal dimensions are rounded independently to the nearest selected multiple, with halfway values rounded up. Both resulting dimensions must be between 16 and 16,384 pixels. The rounded area may be above or below the target, and the final aspect ratio may differ from the requested ratio. Small pixel budgets and large alignment multiples can produce substantial differences in the final aspect ratio or pixel count.
 
 Pixel Budget is not a hard cap on pixels or memory usage. Actual memory requirements depend on the model, batch size, conditioning and system.
