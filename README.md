@@ -46,6 +46,14 @@ Choose a **Pixel Budget**, set the proportions and select the pixel multiple. Th
 - Connect the `width` and `height` outputs to compatible size inputs in your workflow.
 - Connect the new `image` output to pass a resized IMAGE batch using native Lanczos interpolation with proportional scaling and minimal centered edge padding, without cropping or stretching. It requires a connected IMAGE input; calculator-only workflows keep their existing integer outputs.
 
+### A small update in 0.7.0
+
+I've added an IMAGE output. I was already using the calculator to work out the dimensions for image editing, so it made sense to let it resize the image as well.
+
+The resize uses ComfyUI's native Lanczos interpolation. It keeps the original proportions and adds a few replicated edge pixels if needed to reach the selected pixel multiple. No cropping or stretching, apart from integer-pixel rounding. For example, a 1536 × 1024 image with a budget of 500,000 and a multiple of 32 becomes 864 × 576 (497,664 pixels), with no padding needed.
+
+Use the new IMAGE output if that fits your workflow. If you prefer bicubic, area, nearest-exact or another resize method, just use the existing width and height outputs with your usual resize node. If the calculator adds padding, directly resizing to those dimensions without padding may slightly change the aspect ratio.
+
 [Parameters, presets and rounding →](docs/resolution-calculator.md)
 
 [↑ Back to overview](#overview)
