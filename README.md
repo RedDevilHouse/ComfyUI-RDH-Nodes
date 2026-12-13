@@ -10,7 +10,7 @@ A growing collection of ComfyUI nodes I build for my own workflows and share her
 
 | Node | What it does |
 | --- | --- |
-| [RDH Resolution Calculator](#rdh-resolution-calculator) | Calculate image dimensions from a pixel budget and aspect ratio. |
+| [RDH Resolution Calculator](#rdh-resolution-calculator) | Calculate image dimensions from a pixel budget and aspect ratio, and optionally resize a connected image. |
 | [RDH Prompt](#rdh-prompt) | Pass a multiline text prompt to an encoder. |
 | [RDH Performance Monitor](#rdh-performance-monitor) | Track memory, swap activity and node execution times. |
 
@@ -44,6 +44,15 @@ Choose a **Pixel Budget**, set the proportions and select the pixel multiple. Th
 - Open or drop a local reference image to read its aspect ratio, then adjust the proportions if needed.
 - Connect an `IMAGE` output to follow its proportions automatically. Disconnect it to keep the displayed ratio and edit it manually.
 - Connect the `width` and `height` outputs to compatible size inputs in your workflow.
+- Connect the new `image` output to pass a resized IMAGE batch using native Lanczos interpolation with proportional scaling and minimal centered edge padding, without cropping or stretching. It requires a connected IMAGE input; calculator-only workflows keep their existing integer outputs.
+
+### A small update in 0.7.0
+
+I've added an IMAGE output. I was already using the calculator to work out the dimensions for image editing, so it made sense to let it resize the image as well.
+
+The resize uses ComfyUI's native Lanczos interpolation. It keeps the original proportions and adds a few replicated edge pixels if needed to reach the selected pixel multiple. No cropping or stretching, apart from integer-pixel rounding. For example, a 1536 × 1024 image with a budget of 500,000 and a multiple of 32 becomes 864 × 576 (497,664 pixels), with no padding needed.
+
+Use the new IMAGE output if that fits your workflow. If you prefer bicubic, area, nearest-exact or another resize method, just use the existing width and height outputs with your usual resize node. If the calculator adds padding, directly resizing to those dimensions without padding may slightly change the aspect ratio.
 
 [Parameters, presets and rounding →](docs/resolution-calculator.md)
 
@@ -115,6 +124,8 @@ No additional packages or model downloads are required for a standard ComfyUI in
 ## Compatibility
 
 I've tested these nodes on my Mac (Apple Silicon / MPS), using ComfyUI 0.47.0 with frontend 1.59.15. CUDA memory metrics are implemented, but I haven't tested them on NVIDIA hardware yet. Swap I/O uses macOS or Linux system counters when available. Other ComfyUI and frontend versions have not been verified.
+
+RDH branding is rendered from the bundled logo asset, not an emoji in node names. Existing default titles from 0.6.x are migrated on load; custom titles and node IDs are retained. The category is now `Red Devil House`. UI surfaces that do not support the extension's decoration show plain text rather than a substitute red dot. The new branding coverage requires a live frontend verification.
 
 [↑ Back to overview](#overview)
 

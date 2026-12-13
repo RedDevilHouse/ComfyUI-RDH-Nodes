@@ -10,5 +10,5 @@ assert.deepEqual(ratioEdits({...base,aspect_ratio:'Custom',ratio_width:21},base)
 assert.deepEqual(ratioEdits(base,base),{});
 const edited={...base,ratio_width:21}; Object.assign(edited,ratioEdits(edited,base));
 assert.notDeepEqual(calculateResolution(1011712,edited.aspect_ratio,edited.ratio_width,edited.ratio_height,16),calculateResolution(1011712,'16:9',16,9,16));
-assert.equal(VERSION,'0.6.1');
+assert.equal(VERSION,'0.7.0');
 console.log('Editor-state assertions passed.');

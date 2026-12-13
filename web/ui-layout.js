@@ -248,13 +248,12 @@ export function installCanvasMark(node,logoURL,palette,app,openHelp=()=>{}) {
       if(logo.complete&&logo.naturalWidth){
         const ratio=logo.naturalWidth/(logo.naturalHeight||logo.naturalWidth),iw=ratio>=1?icon:icon*ratio,ih=ratio>=1?icon/ratio:icon;
         ctx.drawImage(logo,iconX+(icon-iw)/2,y-ih/2,iw,ih);
-      }else{
-        ctx.fillStyle='#E52626';ctx.beginPath();ctx.arc(iconX+icon/2,y,icon*.32,0,Math.PI*2);ctx.fill();
       }
+      // If the asset is unavailable, show text only; never substitute a red dot.
       ctx.font=font;ctx.textAlign='left';ctx.textBaseline='middle';
       ctx.fillStyle=selected?(globalThis.LiteGraph?.NODE_SELECTED_TITLE_COLOR??'#FFF')
         :(this.constructor.title_text_color||app.canvas?.node_title_color||palette.muted);
-      const label=title.replace(/^🔴\s*/u,'')+(this.pinned?' 📌':'');
+      const label=title+(this.pinned?' 📌':'');
       const available=end-start;
       if(available>ctx.measureText('…').width){
         let shown=label;

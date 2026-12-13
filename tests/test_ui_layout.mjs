@@ -46,11 +46,11 @@ const originalImage=globalThis.Image;
 try {
   globalThis.Image=class {complete=true;naturalWidth=20;naturalHeight=20;addEventListener(){}};
   const calls=[];let helpCount=0,originalClicks=0;
-  const canvasNode={title:'🔴 RDH Prompt · v0.6.1',flags:{},drawTitleText(){calls.push('default');},constructor:{},title_buttons:[],onMouseDown(){originalClicks++;return false;}};
+  const canvasNode={title:'RDH Prompt · v0.7.0',flags:{},drawTitleText(){calls.push('default');},constructor:{},title_buttons:[],onMouseDown(){originalClicks++;return false;}};
   const ctx={save(){},restore(){},measureText(s){return {width:s.length*8};},drawImage(){calls.push('mark');},fillText(s){calls.push(s);},beginPath(){},arc(){},stroke(){},fill(){}};
   installCanvasMark(canvasNode,'local.png',{muted:'#aaa'},{canvas:{}},()=>helpCount++);
   canvasNode.onDrawTitleText(ctx,30,[440,200],1,'14px sans-serif',false);
-  assert.deepEqual(calls,['mark','RDH Prompt · v0.6.1','?']);
+  assert.deepEqual(calls,['mark','RDH Prompt · v0.7.0','?']);
   assert.equal(canvasNode.onMouseDown({button:0},[422,-15]),true);assert.equal(helpCount,1);
   canvasNode.onMouseDown({button:0},[15,-15]);assert.equal(originalClicks,1);
   calls.length=0;canvasNode.flags.collapsed=true;

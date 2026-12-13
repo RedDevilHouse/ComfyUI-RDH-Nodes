@@ -10,6 +10,7 @@
 import {installPanelLayout,installNodeSizing,PANEL_MARGIN,createResolutionWorkspace} from '../web/ui-layout.js';
 import {chartGeometry,createPerformanceChart} from '../web/performance-chart.js';
 import {bindReferenceDrop} from '../web/reference-input.js';
+import {syncHostBranding} from '../web/branding.js';
 const host=document.querySelector('#fixtures'),result=document.querySelector('#result');let count=0;
 function check(condition,label){if(!condition)throw Error(label);count++;}
 const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -30,6 +31,24 @@ function panel(label,width,height,minHeight,minWidth=300,saved=null){
   return {node,layout,box,root,content,widget,render};
 }
 try{
+  const branding=document.createElement('section');
+  branding.innerHTML='<div data-testid="properties-panel"><section><div><h3><div class="editable-text"><span>RDH Performance Monitor · v0.7.0</span></div></h3></div></section><span class="truncate">RDH Resolution Calculator · v0.7.0</span></div><div class="litemenu-entry">Red Devil House</div><div role="treeitem"><span class="truncate">RDH Prompt · v0.7.0</span></div><div class="option-container"><span class="truncate"><span>RDH</span> Prompt · v0.7.0</span></div><div data-testid="node-preview-card"><h3>RDH Prompt · v0.7.0</h3></div><div class="unrelated">RDH Prompt · v0.7.0</div>';
+  host.append(branding);
+  const title=branding.querySelector('.editable-text');
+  syncHostBranding(branding,{comfyClass:'RDHPerformanceMonitor',title:title.textContent});
+  check(branding.querySelectorAll('[data-rdh-host-mark]').length===6,'Missing or duplicate host logo markers');
+  check(title.textContent==='RDH Performance Monitor · v0.7.0','Host branding mutated editable text');
+  check(!branding.querySelector('.unrelated').hasAttribute('data-rdh-host-mark'),'Unrelated label branded');
+  title.textContent='My monitor';
+  syncHostBranding(branding,{comfyClass:'RDHPerformanceMonitor',title:'My monitor'});
+  check(title.hasAttribute('data-rdh-host-mark'),'Renamed RDH inspector lost logo');
+  title.innerHTML='<input value="My monitor">';
+  syncHostBranding(branding,{comfyClass:'RDHPerformanceMonitor',title:'My monitor'});
+  check(!title.hasAttribute('data-rdh-host-mark'),'Logo should not overlay title editing');
+  title.textContent='Other Node';
+  syncHostBranding(branding,{comfyClass:'OtherNode',title:'Other Node'});
+  check(!title.hasAttribute('data-rdh-host-mark'),'Stale logo on reused properties panel');
+  branding.remove();
   const prompt=panel('prompt',420,380,300,300);prompt.content.innerHTML='<textarea aria-label="Prompt">SFW test prompt</textarea>';
   const calc=panel('calculator',440,410,140,340);
   const workspace=createResolutionWorkspace({inset:'#111214',text:'#E2E2E3',muted:'#A3A4A7',line:'#353639'});
@@ -91,6 +110,15 @@ try{
   check(!drop()&&accepted===1,'drop on result did not reach local reference handler');
   calc.node.inputs=[{name:'image',link:0}];drop();check(accepted===1,'connected IMAGE did not retain priority');
   workspace.disconnect();
+  // Error card titles use the same scoped host branding; error messages remain plain.
+  const errorHost=document.createElement('div');errorHost.dataset.testid='properties-panel';
+  errorHost.innerHTML='<div class="flex min-h-8 flex-wrap items-center gap-2"><span><button class="truncate">RDH Performance Monitor · v0.7.0</button></span></div><p>RDH Performance Monitor · v0.7.0</p>';
+  host.append(errorHost);syncHostBranding(errorHost);
+  check(errorHost.querySelector('button').hasAttribute('data-rdh-host-mark'),'error title logo missing');
+  check(!errorHost.querySelector('p').hasAttribute('data-rdh-host-mark'),'error message incorrectly branded');
+  errorHost.querySelector('button').textContent='Other node';syncHostBranding(errorHost);
+  check(!errorHost.querySelector('button').hasAttribute('data-rdh-host-mark'),'stale error title logo');
+  errorHost.remove();
   // Real chart module: enlarging only its allocated height updates SVG geometry, not font sizes.
   const chartHost=monitor.content.querySelector('#chartHost');chartHost.style.height='220px';
   const chart=createPerformanceChart(chartHost);const now=Date.now()/1000;

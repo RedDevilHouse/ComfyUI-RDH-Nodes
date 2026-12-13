@@ -7,9 +7,9 @@ NODE_CLASS_MAPPINGS = {
     "RDHPerformanceMonitor": RDHPerformanceMonitor,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "RDHPrompt": f"🔴 RDH Prompt · v{VERSION}",
-    "RDHResolutionCalculator": f"🔴 RDH Resolution Calculator · v{VERSION}",
-    "RDHPerformanceMonitor": f"🔴 RDH Performance Monitor · v{VERSION}",
+    "RDHPrompt": f"RDH Prompt · v{VERSION}",
+    "RDHResolutionCalculator": f"RDH Resolution Calculator · v{VERSION}",
+    "RDHPerformanceMonitor": f"RDH Performance Monitor · v{VERSION}",
 }
 WEB_DIRECTORY = "./web"
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
